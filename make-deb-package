@@ -1,0 +1,105 @@
+#!/bin/sh
+# shellcheck disable=SC2002
+
+set -e
+
+error() {
+    echo "Error: $1" >&2
+    exit 1
+}
+
+# run from anywhere
+APP_DIR_FULL=$(realpath "$0")
+APP_DIR=$(dirname "$APP_DIR_FULL")
+cd "$APP_DIR" || error "Failed to cd to APP_DIR"
+
+# variables
+NAME="ydotool"
+VERSION="1.0.4-1"
+RELEASES="releases"
+TARGET="DEBIAN"
+PATH_BASE="./$RELEASES/$NAME-$VERSION"
+PATH_INSTALL="$PATH_BASE/usr"
+PATH_BIN="$PATH_INSTALL/bin"
+PATH_SHARE="$PATH_INSTALL/share"
+PATH_DOCS="$PATH_SHARE/doc/$NAME"
+PATH_MAN="$PATH_SHARE/man"
+PATH_MAN_A="$PATH_MAN/man1"
+PATH_MAN_B="$PATH_MAN/man8"
+PATH_SYSTEMD="$PATH_INSTALL/lib/systemd/system"
+PATH_TARGET="$PATH_BASE/$TARGET"
+
+# delete the old build
+echo "Cleaning up old build"
+rm -rf "$PATH_BASE"
+
+# copy relevant files from source to release
+echo "Copying relevant source files"
+chmod 0755 "ydotoold-wrapper" "build/ydotool" "build/ydotoold" ||
+    error "Failed to chmod binaries"
+mkdir -p "$PATH_MAN_A" "$PATH_MAN_B" "$PATH_BIN" "$PATH_DOCS" "$PATH_SYSTEMD"
+cp -t "$PATH_BIN" "ydotoold-wrapper" "build/ydotool" "build/ydotoold" ||
+    error "Failed to copy BIN"
+cp -t "$PATH_DOCS" "README.md" "LICENSE" ||
+    error "Failed to copy DOCS"
+cp -t "$PATH_SYSTEMD" "ydotoold-wrapper.service" ||
+    error "Failed to copy SYSTEMD"
+cat "build/manpage/ydotool.1" | gzip -9n >"$PATH_MAN_A/ydotool.1" ||
+    error "Failed to generate ydotool.1"
+cat "build/manpage/ydotoold.8" | gzip -9n >"$PATH_MAN_B/ydotoold.8" ||
+    error "Failed to generate ydotoold.8"
+ronn -r <"ydotoold-wrapper.md" | gzip -9n >"$PATH_MAN_A/ydotoold-wrapper.1" ||
+    error "Failed to generate ydotoold-wrapper.1"
+
+# create Debian control file
+echo "Creating CONTROL file"
+mkdir -p "$PATH_TARGET"
+echo "Package: $NAME
+Version: $VERSION
+Section: utils
+Priority: optional
+Architecture: all
+Maintainer: Swedish Defence Research Agency <bodo.endres@foi.se>
+Depends:
+Conflicts: ydotoold (>= 0.1.8)
+Homepage: https://github.com/ReimuNotMoe/ydotool
+Description: Command-line automation tool - cli
+ Generic Linux command-line automation tool
+ .
+ ydotool works differently from xdotool. xdotool
+ sends X events directly to X server, while ydotool
+ uses the uinput framework of Linux kernel to emulate
+ an input device.
+ .
+ When ydotool runs and creates an virtual input device,
+ it will take some time for your graphical environment
+ (X11/Wayland) to recognize and enable the virtual
+ input device. (Usually done by udev)
+" >"$PATH_TARGET/control"
+
+# build
+echo "Building"
+fakeroot dpkg-deb --build "$PATH_BASE"
+
+# pack source files
+echo "Packing source"
+zip -q -r "$RELEASES/$NAME-$VERSION.source.zip" ./* \
+    -x ./build\* \
+    -x $RELEASES\* \
+    -x .*\* \
+    -x ./*DEV_\*
+wait
+
+# replace latest version
+cd "$RELEASES" || exit 1
+ln -sf "$NAME-$VERSION.deb" "$NAME-LATEST.deb"
+ln -sf "$NAME-$VERSION.source.zip" "$NAME-LATEST.source.zip"
+cd "$APP_DIR" || exit 1
+
+# clean up
+echo "Clean up"
+rm -rf "$PATH_BASE"
+
+# check
+echo "Checking:"
+lintian -c "$PATH_BASE.deb"

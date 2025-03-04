@@ -1,0 +1,71 @@
+#!/bin/sh
+#info: Wrapper script to start ydotoold with the correct permissions
+# also creates symlinks for each user that is in the ydotool group
+# and points them to theyr default ydotool socket
+
+set -e
+
+error() {
+    echo "Error: $1" >&2
+    exit 1
+}
+
+# check that pkill is installed
+command -v pkill >/dev/null || error "pkill is not installed"
+
+# forcefully kill all ydotoold processes
+pkill -9 -f "ydotoold --sock" 1>/dev/null 2>&1 || true
+
+# verify they are all gone
+while pgrep -f "ydotoold --sock" >/dev/null; do
+    sleep 1
+    COUNTER=$((COUNTER + 1))
+    if [ "$COUNTER" -gt 5 ]; then
+        error "failed to kill all ydotoold processes"
+    fi
+done
+
+# parse args
+if [ "$1" = "stop" ]; then
+    exit 0
+fi
+
+# check that you are root
+[ "$(id -u)" -eq 0 ] || error "you must be root to run this script"
+
+# check that ydotoold is installed
+command -v ydotoold >/dev/null || error "ydotoold is not installed"
+
+# check that the ydotool group exists
+readonly YDO_GID=$(getent group ydotool | cut -d":" -f3)
+[ -z "$YDO_GID" ] && error "group ydotool not found"
+[ "$YDO_GID" -eq 0 ] && error "group ydotool has GID 0, this is not allowed"
+
+readonly YDO_SOCKET="/run/ydotoold/.ydotool_socket"
+touch "$YDO_SOCKET" || error "failed to create socket file"
+
+# get a list of all actual users
+readonly HUMAN_USERS=$(getent passwd | awk -F":" '$3 >= 1000 {print $1}' |
+    grep -v nobody) || error "failed to get list of users"
+
+# create a symlink from /run/ydotoold/.ydotool_socket for each ydotool user
+for i in $HUMAN_USERS; do
+    CURRENT_USER_ID=$(id -u "$i")
+    if id -nG "$i" | grep -qw ydotool; then
+        TARGET_LINK="/run/user/$CURRENT_USER_ID/.ydotool_socket"
+        echo "Let user $i use ydotool via $YDO_SOCKET"
+        ln -sf "$YDO_SOCKET" "$TARGET_LINK" ||
+            error "failed to create symlink for $i"
+        # let the user own the symlink
+        chown "$i" "$TARGET_LINK" ||
+            error "failed to change owner of $TARGET_LINK"
+    fi
+done
+
+[ -d /run/ydotoold ] || error "failed to create folder /run/ydotoold"
+
+# start ydotoold
+ydotoold \
+    --socket-own="0:$YDO_GID" \
+    --socket-path="$YDO_SOCKET" \
+    --socket-perm=0660 || error "failed to start ydotoold"

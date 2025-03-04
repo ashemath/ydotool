@@ -9,3 +9,10 @@ libydotool.so
 ydotool
 ydotoold
 build/*
+
+/.idea/
+/DEV_notes/
+/releases/
+/.gitignore
+/.directory
+/build/
