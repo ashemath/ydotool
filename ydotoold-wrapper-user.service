@@ -1,0 +1,16 @@
+[Unit]
+Description=Starts ydotoold Daemon
+
+[Service]
+Type=simple
+Restart=always
+RestartSec=3
+ExecStart=ydotoold-wrapper-user
+ExecReload=ydotoold-wrapper-user stop
+ExecStop=ydotoold-wrapper-user stop
+KillMode=mixed
+RuntimeDirectoryMode=770
+TimeoutSec=30
+
+[Install]
+WantedBy=default.target
