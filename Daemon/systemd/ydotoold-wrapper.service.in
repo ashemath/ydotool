@@ -13,7 +13,7 @@ ExecStop=@CMAKE_INSTALL_FULL_BINDIR@/ydotoold-wrapper stop
 KillMode=mixed
 RuntimeDirectory=ydotoold
 RuntimeDirectoryMode=770
-TimeoutSec=180
+TimeoutSec=30
 
 [Install]
 WantedBy=multi-user.target
