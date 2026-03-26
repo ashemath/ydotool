@@ -51,13 +51,15 @@ readonly YDO_USERS=$(getent group | grep ydotool | cut -d ":" -f4 | sed 's/,/ /'
 # create a symlink from /run/ydotoold/.ydotool_socket for each ydotool user
 for i in $YDO_USERS; do
     CURRENT_USER_ID=$(id -u "$i")
-    TARGET_LINK="/run/user/$CURRENT_USER_ID/.ydotool_socket"
-    echo "Let user $i use ydotool via $YDO_SOCKET"
-    ln -sf "$YDO_SOCKET" "$TARGET_LINK" ||
-        error "failed to create symlink for $i"
-    # let the user own the symlink
-    chown "$i" "$TARGET_LINK" ||
-        error "failed to change owner of $TARGET_LINK"
+    if [ -d /run/user/$CURRENT_USER_ID ]; then
+    	TARGET_LINK="/run/user/$CURRENT_USER_ID/.ydotool_socket"
+    	echo "Let user $i use ydotool via $YDO_SOCKET"
+    	ln -sf "$YDO_SOCKET" "$TARGET_LINK" ||
+        	error "failed to create symlink for $i"
+    	# let the user own the symlink
+    	chown "$i" "$TARGET_LINK" ||
+        	error "failed to change owner of $TARGET_LINK"
+    fi
 done
 
 [ -d /run/ydotoold ] || error "failed to create folder /run/ydotoold"
